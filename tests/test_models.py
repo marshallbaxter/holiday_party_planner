@@ -18,10 +18,10 @@ def test_household_creation(sample_household):
     assert len(sample_household.active_members) == 1
 
 
-def test_household_primary_contact(sample_household, sample_person):
-    """Test household primary contact."""
-    assert sample_household.primary_contact == sample_person
-    assert sample_household.primary_contact_email == sample_person.email
+def test_household_contacts(sample_household, sample_person):
+    """Test household contact helpers (primary contact was removed)."""
+    assert sample_household.contacts_with_email == [sample_person]
+    assert sample_household.contact_emails == [sample_person.email]
 
 
 def test_event_creation(sample_event):

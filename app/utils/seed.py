@@ -79,28 +79,26 @@ def seed_database():
     # Create household memberships
     memberships = [
         HouseholdMembership(
-            person=john, household=smith_household, role="adult", is_primary_contact=True
+            person=john, household=smith_household, role="adult"
         ),
         HouseholdMembership(
-            person=jane, household=smith_household, role="adult", is_primary_contact=False
+            person=jane, household=smith_household, role="adult"
         ),
         HouseholdMembership(
-            person=timmy, household=smith_household, role="child", is_primary_contact=False
+            person=timmy, household=smith_household, role="child"
         ),
         HouseholdMembership(
-            person=bob, household=johnson_household, role="adult", is_primary_contact=True
+            person=bob, household=johnson_household, role="adult"
         ),
         HouseholdMembership(
             person=alice,
             household=johnson_household,
-            role="adult",
-            is_primary_contact=False,
+            role="adult"
         ),
         HouseholdMembership(
             person=mary,
             household=williams_household,
-            role="adult",
-            is_primary_contact=True,
+            role="adult"
         ),
     ]
 

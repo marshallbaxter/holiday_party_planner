@@ -23,12 +23,28 @@ def upgrade():
         batch_op.add_column(sa.Column('sent_count', sa.Integer(), nullable=False, server_default='0'))
         batch_op.add_column(sa.Column('last_sent_at', sa.DateTime(), nullable=True))
 
-    with op.batch_alter_table('potluck_item_contributors', schema=None) as batch_op:
-        batch_op.alter_column('id',
-               existing_type=sa.INTEGER(),
-               nullable=False,
-               autoincrement=True)
-        batch_op.create_unique_constraint('unique_item_contributor', ['potluck_item_id', 'person_id'])
+    # potluck_item_contributors was originally created outside of migrations
+    # (db.create_all), so a fresh database won't have it. Create it here if
+    # it's missing; otherwise apply the original alterations.
+    if not sa.inspect(op.get_bind()).has_table('potluck_item_contributors'):
+        op.create_table(
+            'potluck_item_contributors',
+            sa.Column('id', sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column('potluck_item_id', sa.Integer(),
+                      sa.ForeignKey('potluck_items.id', ondelete='CASCADE'), nullable=False),
+            sa.Column('person_id', sa.Integer(), sa.ForeignKey('persons.id'), nullable=False),
+            sa.Column('added_at', sa.DateTime(), nullable=False),
+            sa.UniqueConstraint('potluck_item_id', 'person_id', name='unique_item_contributor'),
+        )
+        op.create_index('idx_potluck_item_contributors', 'potluck_item_contributors', ['potluck_item_id'])
+        op.create_index('idx_contributor_person', 'potluck_item_contributors', ['person_id'])
+    else:
+        with op.batch_alter_table('potluck_item_contributors', schema=None) as batch_op:
+            batch_op.alter_column('id',
+                   existing_type=sa.INTEGER(),
+                   nullable=False,
+                   autoincrement=True)
+            batch_op.create_unique_constraint('unique_item_contributor', ['potluck_item_id', 'person_id'])
 
     # ### end Alembic commands ###
 

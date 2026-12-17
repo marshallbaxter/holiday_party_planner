@@ -4,7 +4,7 @@ from app import db
 from app.models import Event, Person, Household, EventAdmin, EventInvitation, RSVP, PotluckItem
 from app.utils.decorators import login_required, event_admin_required
 from app.forms.event_forms import EventForm
-from app.forms.potluck_forms import SuggestedPotluckItemForm
+from app.forms.potluck_forms import SuggestedPotluckItemForm, HostAddPotluckItemForm
 from app.services.event_service import EventService
 from app.services.invitation_service import InvitationService
 from app.services.notification_service import NotificationService
@@ -618,9 +618,24 @@ def resend_rsvp_confirmation(event_uuid, rsvp_id):
     return redirect(url_for("organizer.event_dashboard", event_uuid=event_uuid))
 
 
+def _safe_next_url(target):
+    """Only allow redirects back to a path on this site."""
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return None
+    return target
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     """Organizer login (password or magic link)."""
+    next_url = _safe_next_url(request.values.get("next"))
+
+    # Already signed in: don't ask again, just go where they were headed
+    if request.method == "GET":
+        person_id = session.get("person_id")
+        if person_id and Person.query.get(person_id):
+            return redirect(next_url or url_for("organizer.dashboard"))
+
     if request.method == "POST":
         email = request.form.get("email")
         password = request.form.get("password")
@@ -643,7 +658,7 @@ def login():
                 session.permanent = True  # Make session persistent across restarts
                 session["person_id"] = person.id
                 flash(f"Welcome back, {person.first_name}!", "success")
-                return redirect(url_for("organizer.dashboard"))
+                return redirect(next_url or url_for("organizer.dashboard"))
             else:
                 flash("Incorrect password", "error")
                 return redirect(url_for("organizer.login"))
@@ -844,6 +859,9 @@ def manage_potluck(event_uuid):
     # Create form for adding new suggested items
     form = SuggestedPotluckItemForm()
 
+    # Form for recording an item on a guest's behalf
+    host_form = _build_host_add_form(event)
+
     return render_template(
         "organizer/manage_potluck.html",
         event=event,
@@ -851,7 +869,87 @@ def manage_potluck(event_uuid):
         freeform_items_by_category=freeform_items_by_category,
         category_names=category_names,
         form=form,
+        host_form=host_form,
     )
+
+
+def _build_host_add_form(event):
+    """Build the host "add an item for a guest" form with this event's choices."""
+    host_form = HostAddPotluckItemForm(prefix="host")
+    host_form.person_id.choices = [(0, "Choose a guest…")] + [
+        (p.id, p.full_name) for p in PotluckService.get_event_guests(event)
+    ]
+    host_form.suggested_item_id.choices = [(0, "A new item (not on the suggested list)")] + [
+        (item.id, f"Suggested: {item.name}")
+        for item in PotluckService.get_suggested_items(event)
+    ]
+    return host_form
+
+
+@bp.route("/event/<uuid:event_uuid>/potluck/host-add", methods=["POST"])
+@login_required
+@event_admin_required
+def host_add_potluck_item(event_uuid):
+    """Record a potluck item for a guest (e.g. they emailed what they're bringing)."""
+    event = g.current_event
+    form = _build_host_add_form(event)
+
+    if not form.validate_on_submit():
+        for field, errors in form.errors.items():
+            label = getattr(form, field).label.text if hasattr(form, field) else field
+            for error in errors:
+                flash(f"{label}: {error}", "error")
+        return redirect(url_for("organizer.manage_potluck", event_uuid=event_uuid))
+
+    guest_ids = {pid for pid, _ in form.person_id.choices if pid}
+    if form.person_id.data not in guest_ids:
+        flash("Pick a guest who is invited to this event.", "error")
+        return redirect(url_for("organizer.manage_potluck", event_uuid=event_uuid))
+    person = Person.query.get_or_404(form.person_id.data)
+
+    suggested_item = None
+    if form.suggested_item_id.data:
+        suggested_item = PotluckItem.query.get_or_404(form.suggested_item_id.data)
+
+    name = (form.name.data or "").strip() or None
+    notes = (form.notes.data or "").strip() or None
+
+    item, created = PotluckService.host_add_item_for_guest(
+        event,
+        person,
+        name=name,
+        category=form.category.data,
+        notes=notes,
+        dietary_tags=form.get_dietary_tags_list(),
+        suggested_item=suggested_item,
+    )
+
+    if suggested_item is not None and not created:
+        flash(f"{person.full_name} is already signed up for '{item.name}'.", "warning")
+    elif suggested_item is not None:
+        flash(f"Signed {person.full_name} up for '{item.name}'.", "success")
+    else:
+        flash(f"Added '{item.name}' for {person.full_name}.", "success")
+
+    return redirect(url_for("organizer.manage_potluck", event_uuid=event_uuid))
+
+
+@bp.route("/event/<uuid:event_uuid>/potluck/item/<int:item_id>/delete", methods=["POST"])
+@login_required
+@event_admin_required
+def delete_guest_item(event_uuid, item_id):
+    """Remove a guest contribution (e.g. one a host added by mistake)."""
+    event = g.current_event
+    item = PotluckItem.query.get_or_404(item_id)
+
+    if item.event_id != event.id or item.is_suggested:
+        flash("Item not found.", "error")
+        return redirect(url_for("organizer.manage_potluck", event_uuid=event_uuid))
+
+    item_name = item.name
+    PotluckService.delete_item(item)
+    flash(f"Removed '{item_name}'.", "success")
+    return redirect(url_for("organizer.manage_potluck", event_uuid=event_uuid))
 
 
 @bp.route("/event/<uuid:event_uuid>/potluck/suggested/add", methods=["POST"])

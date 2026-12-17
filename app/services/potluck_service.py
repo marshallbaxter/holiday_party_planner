@@ -222,6 +222,66 @@ class PotluckService:
 
         return items
 
+    @staticmethod
+    def get_event_guests(event):
+        """People a host can record a potluck item for.
+
+        Everyone in a household invited to the event, plus anyone with an RSVP
+        for it (which covers brought friends), sorted by name.
+        """
+        from app.models import RSVP
+
+        people = {}
+        for invitation in event.invitations:
+            household = invitation.household
+            if household:
+                for person in household.active_members:
+                    people[person.id] = person
+        for rsvp in RSVP.query.filter_by(event_id=event.id).all():
+            if rsvp.person:
+                people[rsvp.person.id] = rsvp.person
+        return sorted(
+            people.values(),
+            key=lambda p: ((p.first_name or "").lower(), (p.last_name or "").lower()),
+        )
+
+    @staticmethod
+    def host_add_item_for_guest(
+        event, person, name=None, category="other", notes=None,
+        dietary_tags=None, suggested_item=None
+    ):
+        """Record, on a guest's behalf, what they are bringing.
+
+        If a suggested item is given, the guest is signed up for it (with the
+        notes as their description). Otherwise a new item is created with the
+        guest as its contributor, just as if they had added it themselves.
+
+        Returns:
+            Tuple (item, created) where created is False if the guest was
+            already signed up for the suggested item.
+        """
+        if suggested_item is not None:
+            if suggested_item.event_id != event.id or not suggested_item.is_suggested:
+                raise ValueError("Suggested item does not belong to this event")
+            claim = PotluckService.claim_suggested_item(
+                suggested_item,
+                person,
+                claimer_notes=f"{name} ({notes})" if name and notes else (name or notes),
+                claimer_dietary_tags=dietary_tags or None,
+            )
+            return suggested_item, claim is not None
+
+        item = PotluckService.create_item(
+            event=event,
+            name=name,
+            category=category or "other",
+            dietary_tags=dietary_tags,
+            notes=notes,
+            created_by_person_id=person.id,
+            contributor_ids=[person.id],
+        )
+        return item, True
+
     # ==================== Suggested Items Methods ====================
 
     @staticmethod

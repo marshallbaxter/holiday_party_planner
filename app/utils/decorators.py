@@ -12,7 +12,7 @@ def login_required(f):
         person_id = session.get("person_id")
         if not person_id:
             flash("Please log in to access this page", "warning")
-            return redirect(url_for("organizer.login"))
+            return redirect(url_for("organizer.login", next=request.full_path.rstrip("?")))
 
         # Load person into g for use in view
         g.current_person = Person.query.get(person_id)

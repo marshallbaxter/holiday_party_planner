@@ -15,7 +15,10 @@ bp = Blueprint("public", __name__)
 
 @bp.route("/")
 def index():
-    """Homepage."""
+    """Homepage. Signed-in organizers go straight to their dashboard."""
+    person_id = session.get("person_id")
+    if person_id and Person.query.get(person_id):
+        return redirect(url_for("organizer.dashboard"))
     return render_template("public/index.html")
 
 

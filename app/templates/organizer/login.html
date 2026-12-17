@@ -13,6 +13,7 @@
 
         <form method="POST" action="{{ url_for('organizer.login') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}"/>{% endif %}
 
             <div class="mb-4">
                 <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
@@ -62,6 +63,7 @@
             </p>
             <form method="POST" action="{{ url_for('organizer.login') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}"/>{% endif %}
                 <input type="hidden" name="magic_link" value="true">
                 <div class="mb-3">
                     <input

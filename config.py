@@ -79,6 +79,14 @@ class Config:
     # Pagination
     ITEMS_PER_PAGE = 50
 
+    # Switch User tool: only these signed-in accounts (by email, comma separated)
+    # may use it. Empty means nobody can. Set SWITCH_USER_EMAILS in .env.
+    SWITCH_USER_EMAILS = [
+        e.strip().lower()
+        for e in os.environ.get("SWITCH_USER_EMAILS", "").split(",")
+        if e.strip()
+    ]
+
     # Session Configuration
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
     SESSION_COOKIE_SECURE = False  # Set to True in production with HTTPS

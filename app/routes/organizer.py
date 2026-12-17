@@ -657,6 +657,7 @@ def login():
                 # Successful password login
                 session.permanent = True  # Make session persistent across restarts
                 session["person_id"] = person.id
+                session.pop("switcher_person_id", None)
                 flash(f"Welcome back, {person.first_name}!", "success")
                 return redirect(next_url or url_for("organizer.dashboard"))
             else:
@@ -713,6 +714,7 @@ def verify_magic_link(token):
         # Successful magic link login
         session.permanent = True
         session["person_id"] = person.id
+        session.pop("switcher_person_id", None)
         flash(f"Welcome back, {person.first_name}!", "success")
         return redirect(url_for("organizer.dashboard"))
     else:
@@ -800,14 +802,13 @@ def reset_password(token):
 
 @bp.route("/dev/switch-user/<int:person_id>", methods=["POST"])
 def dev_switch_user(person_id):
-    """Switch to a different user (development only)."""
-    from flask import current_app
+    """Switch to a different user. Only for accounts in SWITCH_USER_EMAILS."""
+    from flask import abort
+    from app.utils.decorators import switch_user_operator
 
-    # Only allow in development mode (not production or testing)
-    is_dev = not current_app.config.get("TESTING") and current_app.config.get("ENV") != "production"
-    if not is_dev:
-        flash("User switching is only available in development mode", "error")
-        return redirect(url_for("organizer.dashboard"))
+    operator = switch_user_operator()
+    if not operator:
+        abort(404)
 
     # Find the person
     person = Person.query.get(person_id)
@@ -821,7 +822,13 @@ def dev_switch_user(person_id):
         return redirect(url_for("organizer.dashboard"))
 
     # Get the current URL to redirect back to
-    next_url = request.form.get("next") or request.referrer or url_for("organizer.dashboard")
+    next_url = _safe_next_url(request.form.get("next")) or url_for("organizer.dashboard")
+
+    # Remember who really signed in, so they can switch back later
+    if person.id == operator.id:
+        session.pop("switcher_person_id", None)
+    else:
+        session["switcher_person_id"] = operator.id
 
     # Switch the session to the new user
     session["person_id"] = person.id

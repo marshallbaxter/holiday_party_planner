@@ -1,6 +1,6 @@
 """Custom decorators for route protection."""
 from functools import wraps
-from flask import request, redirect, url_for, flash, g, session
+from flask import request, redirect, url_for, flash, g, session, current_app
 from app.models import Person, Event, EventAdmin, EventInvitation
 
 
@@ -102,3 +102,24 @@ def valid_rsvp_token_required(f):
 
     return decorated_function
 
+
+
+def switch_user_operator():
+    """Return the real signed-in person allowed to use Switch User, or None.
+
+    The real person is whoever first signed in, even after switching to
+    another account, so they can switch back. Only accounts whose email is
+    listed in SWITCH_USER_EMAILS qualify.
+    """
+    allowed = current_app.config.get("SWITCH_USER_EMAILS") or []
+    if not allowed:
+        return None
+    real_id = session.get("switcher_person_id") or session.get("person_id")
+    if not real_id:
+        return None
+    person = Person.query.get(real_id)
+    if not person or not person.email or not person.password_hash:
+        return None
+    if person.email.strip().lower() not in allowed:
+        return None
+    return person

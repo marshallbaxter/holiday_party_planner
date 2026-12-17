@@ -149,26 +149,21 @@ def register_template_helpers(app):
             "support_email": app.config["SUPPORT_EMAIL"],
         }
 
-        # Add current user and dev user switcher data (development only)
-        # Check if we're in development mode (not production or testing)
-        is_dev = not app.config.get("TESTING") and app.config.get("ENV") != "production"
+        # Switch User tool: only for the accounts listed in SWITCH_USER_EMAILS
+        from app.utils.decorators import switch_user_operator
 
-        if is_dev:
+        context["is_dev_mode"] = False
+        if switch_user_operator():
             context["is_dev_mode"] = True
-
-            # Get current user if logged in
             person_id = session.get("person_id")
-            if person_id:
-                current_person = getattr(g, "current_person", None) or Person.query.get(person_id)
-                context["current_person"] = current_person
+            current_person = getattr(g, "current_person", None) or Person.query.get(person_id)
+            context["current_person"] = current_person
 
-                # Get all users with passwords (organizers) for the switcher
-                available_users = Person.query.filter(
-                    Person.password_hash.isnot(None)
-                ).order_by(Person.first_name, Person.last_name).all()
-                context["available_users"] = available_users
-        else:
-            context["is_dev_mode"] = False
+            # Get all users with passwords (organizers) for the switcher
+            available_users = Person.query.filter(
+                Person.password_hash.isnot(None)
+            ).order_by(Person.first_name, Person.last_name).all()
+            context["available_users"] = available_users
 
         return context
 
